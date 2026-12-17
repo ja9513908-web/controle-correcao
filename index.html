@@ -766,7 +766,8 @@ function criar(base,texto,href,id){var b=base.cloneNode(true);b.setAttribute('da
  var w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT),t,feito=false;while(t=w.nextNode()){if(t.nodeValue.trim()){if(!feito){t.nodeValue=texto;feito=true;}else t.nodeValue='';}}
  if(!feito)b.textContent=texto;if(b.tagName==='A')b.href=href;
  b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();location.href=href;},true);return b;}
-function montar(){var nCG=folha('Controle geral');if(!nCG)return;var cg=pilula(nCG);if(!cg)return;var barra=cg.parentElement;
+function achaBarra(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){if(n.nodeValue.trim()!=='Controle geral')continue;var p=pilula(n);if(p&&/Squad 1/.test(p.parentElement.textContent)&&/Simples/.test(p.parentElement.textContent))return p;}return null;}
+function montar(){var cg=achaBarra();if(!cg)return;var barra=cg.parentElement;
  var temP=barra.querySelector('[data-extra=plan]'),temS=barra.querySelector('[data-extra=simp]');
  if(acesso.plan&&!temP){barra.appendChild(criar(cg,'Planejamento','planejamento.html','plan'));}
  if(!acesso.plan&&temP)temP.remove();
