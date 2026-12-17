@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simples · Alíquotas e Planejamento</title>
+<link rel="icon" href="icone-192.png">
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg1:#0d1b2a;--bg2:#1b263b;--vidro:rgba(255,255,255,.08);--borda:rgba(255,255,255,.16);--texto:#eef3f8;--suave:#9fb0c3;--acento:#4cc9f0;--ok:#52d39a;--alerta:#f4a261}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:radial-gradient(circle at 15% 10%,#274c77 0,transparent 45%),radial-gradient(circle at 85% 90%,#3a1c71 0,transparent 40%),linear-gradient(160deg,var(--bg1),var(--bg2))}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 24px}
+h1{margin:0;font-size:22px}
+.sub{color:var(--suave);font-size:13px;margin-top:2px}
+.vidro{background:var(--vidro);border:1px solid var(--borda);border-radius:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.pilula{border:1px solid var(--borda);background:rgba(255,255,255,.1);color:var(--texto);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;text-decoration:none}
+.pilula:hover{background:rgba(255,255,255,.18)}
+main{padding:0 24px 32px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.card{padding:14px 16px}
+.card b{display:block;font-size:22px;margin-top:4px}
+.card span{color:var(--suave);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 14px;margin-bottom:12px}
+select,input{background:rgba(0,0,0,.25);border:1px solid var(--borda);color:var(--texto);border-radius:999px;padding:8px 14px;font-size:14px}
+select option{color:#000}
+.tabela{overflow:auto;padding:4px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+th{color:var(--suave);font-weight:600;position:sticky;top:0;background:rgba(13,27,42,.92)}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td input,td select{width:90px;padding:5px 10px;border-radius:10px}
+td select{width:70px}
+.tag{border-radius:999px;padding:2px 10px;font-size:12px}
+.sim{background:rgba(82,211,154,.18);color:var(--ok)}
+.nao{background:rgba(244,162,97,.18);color:var(--alerta)}
+.msg{padding:40px;text-align:center;color:var(--suave)}
+.salvo{color:var(--ok);font-size:12px;margin-left:6px}
+.papel{font-size:12px;color:var(--acento)}
+</style>
+</head>
+<body>
+<div class="topo">
+  <div>
+    <h1>Simples Nacional · Alíquotas</h1>
+    <div class="sub">Área do Simples e do Planejamento <span class="papel" id="papel"></span></div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <a class="pilula" href="./">← Voltar ao controle</a>
+  </div>
+</div>
+<main id="app"><div class="vidro msg">Carregando…</div></main>
+
+<script>
+const sb = supabase.createClient('https://viswkiaxsajxbjowjtaq.supabase.co','sb_publishable_deHzDvG-z0-2QdrY_v-msg_EeIxKK41');
+const app = document.getElementById('app');
+const brl = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const pct = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let eu=null, linhas=[], podeEditar=false;
+
+async function iniciar(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ app.innerHTML='<div class="vidro msg">Entre no Controle de correção primeiro.<br><br><a class="pilula" href="./">Ir para o login</a></div>'; return; }
+  const { data:p } = await sb.from('pessoas').select('nome,papel,so_simples,planejamento,ativo').eq('id',session.user.id).maybeSingle();
+  eu = p;
+  if(!p || p.ativo===false){ app.innerHTML='<div class="vidro msg">Seu acesso ainda não foi liberado.</div>'; return; }
+  const ehController = p.papel==='controller';
+  if(!(ehController || p.so_simples || p.planejamento)){ app.innerHTML='<div class="vidro msg">Esta área é só para a equipe do Simples e do Planejamento.</div>'; return; }
+  podeEditar = ehController || p.so_simples;
+  document.getElementById('papel').textContent = '· ' + (ehController ? 'Controller' : p.planejamento ? 'Planejamento (só leitura)' : 'Equipe do Simples');
+  const { data:comps } = await sb.from('simples').select('competencia').order('competencia',{ascending:false}).limit(5000);
+  const lista = [...new Set((comps||[]).map(c=>c.competencia))];
+  if(!lista.length){ app.innerHTML='<div class="vidro msg">Nenhuma empresa do Simples disponível para você.</div>'; return; }
+  app.innerHTML = `
+    <div class="vidro filtros">
+      <select id="comp">${lista.map(c=>`<option value="${c}">${c.slice(5,7)}/${c.slice(0,4)}</option>`).join('')}</select>
+      <select id="ana"><option value="">Todos os analistas</option></select>
+      <input id="busca" placeholder="Buscar empresa ou CNPJ" style="min-width:240px">
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="vidro tabela"><table><thead><tr>
+      <th>Empresa</th><th>CNPJ</th><th>Analista</th><th>Anexo</th><th>Alíquota efetiva</th><th class="num">Valor do DAS</th><th>Apuração</th><th>DAS enviado</th><th>Obs.</th>
+    </tr></thead><tbody id="corpo"></tbody></table></div>`;
+  document.getElementById('comp').onchange = carregar;
+  document.getElementById('ana').onchange = desenhar;
+  document.getElementById('busca').oninput = desenhar;
+  carregar();
+}
+
+async function carregar(){
+  const comp = document.getElementById('comp').value;
+  const { data, error } = await sb.from('simples').select('id,empresa,cnpj,analista,anexo,aliquota,valor_das,apuracao_fechada,das_enviado,obs').eq('competencia',comp).order('empresa');
+  if(error){ document.getElementById('corpo').innerHTML=`<tr><td colspan="9">${esc(error.message)}</td></tr>`; return; }
+  linhas = data||[];
+  const anas=[...new Set(linhas.map(l=>l.analista).filter(Boolean))].sort();
+  const sel=document.getElementById('ana'), atual=sel.value;
+  sel.innerHTML='<option value="">Todos os analistas</option>'+anas.map(a=>`<option ${a===atual?'selected':''}>${esc(a)}</option>`).join('');
+  desenhar();
+}
+
+function desenhar(){
+  const ana=document.getElementById('ana').value, q=document.getElementById('busca').value.toLowerCase().replace(/\D/g,'')||document.getElementById('busca').value.toLowerCase();
+  const txt=document.getElementById('busca').value.toLowerCase();
+  const vis=linhas.filter(l=>(!ana||l.analista===ana)&&(!txt||(l.empresa||'').toLowerCase().includes(txt)||(l.cnpj||'').replace(/\D/g,'').includes(txt.replace(/\D/g,'')||'§')));
+  const comAliq=vis.filter(l=>l.aliquota!=null);
+  const totalDas=vis.reduce((s,l)=>s+(Number(l.valor_das)||0),0);
+  const media=comAliq.length?comAliq.reduce((s,l)=>s+Number(l.aliquota),0)/comAliq.length:null;
+  document.getElementById('cards').innerHTML=[
+    ['Empresas',vis.length],['Com alíquota',`${comAliq.length} de ${vis.length}`],['Alíquota média',pct(media)],['Total de DAS',brl(totalDas)],
+    ['Apuração fechada',vis.filter(l=>l.apuracao_fechada).length],['DAS enviado',vis.filter(l=>l.das_enviado).length]
+  ].map(([t,v])=>`<div class="vidro card"><span>${t}</span><b>${v}</b></div>`).join('');
+  document.getElementById('corpo').innerHTML=vis.map(l=>`<tr data-id="${l.id}">
+    <td>${esc(l.empresa)}</td><td>${esc(l.cnpj||'')}</td><td>${esc(l.analista||'')}</td>
+    <td>${podeEditar?`<select data-campo="anexo"><option value=""></option>${['I','II','III','IV','V'].map(a=>`<option ${l.anexo===a?'selected':''}>${a}</option>`).join('')}</select>`:esc(l.anexo||'—')}</td>
+    <td>${podeEditar?`<input data-campo="aliquota" inputmode="decimal" placeholder="0,00" value="${l.aliquota==null?'':String(l.aliquota).replace('.',',')}"> %`:pct(l.aliquota)}</td>
+    <td class="num">${brl(l.valor_das)}</td>
+    <td><span class="tag ${l.apuracao_fechada?'sim':'nao'}">${l.apuracao_fechada?'Fechada':'Aberta'}</span></td>
+    <td><span class="tag ${l.das_enviado?'sim':'nao'}">${l.das_enviado?'Enviado':'Não'}</span></td>
+    <td>${esc(l.obs||'')}</td></tr>`).join('') || '<tr><td colspan="9" class="msg">Nada encontrado.</td></tr>';
+  if(podeEditar) document.querySelectorAll('#corpo [data-campo]').forEach(el=>el.onchange=salvar);
+}
+
+async function salvar(ev){
+  const el=ev.target, tr=el.closest('tr'), id=Number(tr.dataset.id), campo=el.dataset.campo;
+  let v=el.value.trim();
+  if(campo==='aliquota'){ v = v==='' ? null : Number(v.replace(/\./g,'').replace(',','.')); if(v!==null && (isNaN(v)||v<0||v>100)){ alert('Alíquota inválida. Use um número entre 0 e 100.'); return; } }
+  else v = v||null;
+  const { error } = await sb.from('simples').update({[campo]:v}).eq('id',id);
+  if(error){ alert('Não salvou: '+error.message); return; }
+  const l=linhas.find(x=>x.id===id); if(l) l[campo]=v;
+  const ok=document.createElement('span'); ok.className='salvo'; ok.textContent='salvo'; el.after(ok); setTimeout(()=>{ok.remove();desenhar();},900);
+}
+iniciar();
+</script>
+</body>
+</html>
