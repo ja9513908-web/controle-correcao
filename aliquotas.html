@@ -69,7 +69,8 @@ async function iniciar(){
   const ehController = p.papel==='controller';
   if(!(ehController || p.so_simples || p.planejamento)){ app.innerHTML='<div class="vidro msg">Esta área é só para a equipe do Simples e do Planejamento.</div>'; return; }
   podeEditar = ehController || p.so_simples;
-  document.getElementById('papel').textContent = '· ' + (ehController ? 'Controller' : p.planejamento ? 'Planejamento (só leitura)' : 'Equipe do Simples');
+  if(!ehController && !p.so_simples && p.planejamento){ return iniciarPlanejamento(); }
+  document.getElementById('papel').textContent = '· ' + (ehController ? 'Controller' : 'Equipe do Simples');
   const { data:comps } = await sb.from('simples').select('competencia').order('competencia',{ascending:false}).limit(5000);
   const lista = [...new Set((comps||[]).map(c=>c.competencia))];
   if(!lista.length){ app.innerHTML='<div class="vidro msg">Nenhuma empresa do Simples disponível para você.</div>'; return; }
@@ -131,6 +132,24 @@ async function salvar(ev){
   if(error){ alert('Não salvou: '+error.message); return; }
   const l=linhas.find(x=>x.id===id); if(l) l[campo]=v;
   const ok=document.createElement('span'); ok.className='salvo'; ok.textContent='salvo'; el.after(ok); setTimeout(()=>{ok.remove();desenhar();},900);
+}
+async function iniciarPlanejamento(){
+  document.getElementById('papel').textContent='· Planejamento';
+  const { data, error } = await sb.rpc('aliquotas_planejamento',{p_competencia:null});
+  if(error){ app.innerHTML=`<div class="vidro msg">${esc(error.message)}</div>`; return; }
+  const todas=data||[]; const lista=[...new Set(todas.map(r=>r.competencia))].sort().reverse();
+  if(!lista.length){ app.innerHTML='<div class="vidro msg">Ainda não há empresas do Simples.</div>'; return; }
+  app.innerHTML=`<div class="vidro filtros">
+      <select id="comp">${lista.map(c=>`<option value="${c}">${c.slice(5,7)}/${c.slice(0,4)}</option>`).join('')}</select>
+      <input id="busca" placeholder="Buscar empresa" style="min-width:240px"></div>
+    <div class="cards" id="cards"></div>
+    <div class="vidro tabela"><table><thead><tr><th>Empresa</th><th>Alíquota efetiva</th></tr></thead><tbody id="corpo"></tbody></table></div>`;
+  const pinta=()=>{ const c=document.getElementById('comp').value, t=document.getElementById('busca').value.toLowerCase();
+    const vis=todas.filter(r=>r.competencia===c&&(!t||(r.empresa||'').toLowerCase().includes(t)));
+    const com=vis.filter(r=>r.aliquota!=null); const media=com.length?com.reduce((a,r)=>a+Number(r.aliquota),0)/com.length:null;
+    document.getElementById('cards').innerHTML=[['Empresas',vis.length],['Com alíquota',`${com.length} de ${vis.length}`],['Alíquota média',pct(media)]].map(([a,b])=>`<div class="vidro card"><span>${a}</span><b>${b}</b></div>`).join('');
+    document.getElementById('corpo').innerHTML=vis.map(r=>`<tr><td>${esc(r.empresa)}</td><td>${pct(r.aliquota)}</td></tr>`).join('')||'<tr><td colspan="2" class="msg">Nada encontrado.</td></tr>'; };
+  document.getElementById('comp').onchange=pinta; document.getElementById('busca').oninput=pinta; pinta();
 }
 iniciar();
 </script>
