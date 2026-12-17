@@ -760,7 +760,7 @@ body.so-simples #rCorrecao,body.so-simples #rProntas,body.so-simples #rNova,body
 (function(){try{var c=window.supabase&&supabase.createClient('https://viswkiaxsajxbjowjtaq.supabase.co','sb_publishable_deHzDvG-z0-2QdrY_v-msg_EeIxKK41');if(!c)return;
 var box=document.createElement('div');box.style.cssText='position:fixed;right:18px;bottom:18px;z-index:9999;display:none;gap:8px;flex-direction:column;align-items:flex-end';
 function bt(t,h){var b=document.createElement('a');b.href=h;b.textContent=t;b.style.cssText='display:none;padding:10px 18px;border-radius:999px;background:rgba(76,201,240,.22);border:1px solid rgba(255,255,255,.3);color:#fff;font:600 14px system-ui,sans-serif;text-decoration:none;backdrop-filter:blur(12px)';box.appendChild(b);return b;}
-var bS=bt('Simples · Lançar alíquotas','aliquotas.html'),bP=bt('Planejamento','planejamento.html');document.body.appendChild(box);
+var bS=bt('Simples Nacional','aliquotas.html'),bP=bt('Planejamento','planejamento.html');document.body.appendChild(box);
 async function ver(){var r=await c.auth.getSession();var s=r.data&&r.data.session;if(!s){box.style.display='none';return;}
 var q=await c.from('pessoas').select('papel,so_simples,planejamento,ativo').eq('id',s.user.id).maybeSingle();var p=q.data;if(!p){box.style.display='none';return;}
 var ctl=p.papel==='controller';

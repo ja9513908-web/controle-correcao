@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simples · Lançar alíquotas</title>
+<title>Simples Nacional</title>
 <link rel="icon" href="icone-192.png">
 <meta name="robots" content="noindex">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -38,13 +38,25 @@ td select{width:70px}
 .msg{padding:40px;text-align:center;color:var(--suave)}
 .salvo{color:var(--ok);font-size:12px;margin-left:6px}
 .papel{font-size:12px;color:var(--acento)}
+.abas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.aba.on{background:rgba(76,201,240,.28);border-color:rgba(76,201,240,.6)}
+.badge{background:#ef476f;color:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-left:4px}
+.form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px;margin-bottom:12px}
+.form input,.form select,.form textarea{border-radius:12px}
+textarea{background:rgba(0,0,0,.25);border:1px solid var(--borda);color:var(--texto);padding:8px 12px;font:inherit;min-width:320px}
+.btn{background:rgba(76,201,240,.25)}
+.del{background:rgba(239,71,111,.18);border-color:rgba(239,71,111,.4);padding:4px 10px;font-size:12px}
+.msgs{padding:12px 14px;display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
+.bolha{padding:10px 14px;border-radius:14px;max-width:80%;background:rgba(255,255,255,.08)}
+.bolha.minha{align-self:flex-end;background:rgba(76,201,240,.2)}
+.bolha small{display:block;color:var(--suave);font-size:11px;margin-bottom:3px}
 </style>
 </head>
 <body>
 <div class="topo">
   <div>
-    <h1>Simples Nacional · Lançar alíquotas</h1>
-    <div class="sub">Preencha o anexo e a alíquota efetiva de cada empresa. O Planejamento vê o que for lançado aqui. <span class="papel" id="papel"></span></div>
+    <h1>Simples Nacional</h1>
+    <div class="sub">Alíquotas (o Planejamento vê o que for lançado), parcelamentos do Lucro e recados. <span class="papel" id="papel"></span></div>
   </div>
   <div style="display:flex;gap:8px">
     <a class="pilula" href="./">← Voltar ao controle</a>
@@ -58,22 +70,28 @@ const app = document.getElementById('app');
 const brl = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const pct = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let eu=null, linhas=[], podeEditar=false;
+let eu=null, linhas=[], podeEditar=false, souController=false, meuId=null;
 
 async function iniciar(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ app.innerHTML='<div class="vidro msg">Entre no Controle de correção primeiro.<br><br><a class="pilula" href="./">Ir para o login</a></div>'; return; }
   const { data:p } = await sb.from('pessoas').select('nome,papel,so_simples,planejamento,ativo').eq('id',session.user.id).maybeSingle();
-  eu = p;
+  eu = p; meuId = session.user.id;
   if(!p || p.ativo===false){ app.innerHTML='<div class="vidro msg">Seu acesso ainda não foi liberado.</div>'; return; }
   const ehController = p.papel==='controller';
   if(!(ehController || p.so_simples)){ app.innerHTML='<div class="vidro msg">Esta área é só para a equipe do Simples.</div>'; return; }
   podeEditar = ehController || p.so_simples;
   document.getElementById('papel').textContent = '· ' + (ehController ? 'Controller' : 'Equipe do Simples');
+  souController = ehController;
+  app.innerHTML = `<div class="abas"><button class="pilula aba on" data-aba="abaAliq">Alíquotas</button><button class="pilula aba" data-aba="abaParc">Parcelamentos do Lucro</button><button class="pilula aba" data-aba="abaRec">Recados <span id="badge" class="badge" style="display:none"></span></button></div>
+    <div id="abaAliq"></div><div id="abaParc" style="display:none"></div><div id="abaRec" style="display:none"></div>`;
+  document.querySelectorAll('.aba').forEach(b=>b.onclick=()=>{document.querySelectorAll('.aba').forEach(x=>x.classList.toggle('on',x===b));['abaAliq','abaParc','abaRec'].forEach(id=>document.getElementById(id).style.display=id===b.dataset.aba?'':'none'); if(b.dataset.aba==='abaParc')parcIniciar(); if(b.dataset.aba==='abaRec')recIniciar();});
+  recContar(); setInterval(recContar,30000);
+  const abaA = document.getElementById('abaAliq');
   const { data:comps } = await sb.from('simples').select('competencia').order('competencia',{ascending:false}).limit(5000);
   const lista = [...new Set((comps||[]).map(c=>c.competencia))];
-  if(!lista.length){ app.innerHTML='<div class="vidro msg">Nenhuma empresa do Simples disponível para você.</div>'; return; }
-  app.innerHTML = `
+  if(!lista.length){ abaA.innerHTML='<div class="vidro msg">Nenhuma empresa do Simples disponível para você.</div>'; return; }
+  abaA.innerHTML = `
     <div class="vidro filtros">
       <select id="comp">${lista.map(c=>`<option value="${c}">${c.slice(5,7)}/${c.slice(0,4)}</option>`).join('')}</select>
       <select id="ana"><option value="">Todos os analistas</option></select>
@@ -131,6 +149,108 @@ async function salvar(ev){
   if(error){ alert('Não salvou: '+error.message); return; }
   const l=linhas.find(x=>x.id===id); if(l) l[campo]=v;
   const ok=document.createElement('span'); ok.className='salvo'; ok.textContent='salvo'; el.after(ok); setTimeout(()=>{ok.remove();desenhar();},900);
+}
+/* ---------- PARCELAMENTOS DO LUCRO ---------- */
+let parcEmp=null, parcLinhas=[];
+const mesAtual=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
+async function parcIniciar(){
+  const el=document.getElementById('abaParc');
+  if(!parcEmp){
+    const {data,error}=await sb.rpc('empresas_lucro'); if(error){el.innerHTML=`<div class="vidro msg">${esc(error.message)}</div>`;return;}
+    parcEmp=data||[];
+    el.innerHTML=`<div class="vidro form">
+      <input type="month" id="pComp" value="${mesAtual()}">
+      <input id="pBusca" placeholder="Buscar empresa" style="min-width:220px">
+    </div>
+    <div class="vidro form"><b style="width:100%;font-size:13px;color:var(--suave)">Novo parcelamento</b>
+      <input id="nEmp" list="listaEmp" placeholder="Empresa (Lucro)" style="min-width:300px"><datalist id="listaEmp">${parcEmp.map(e=>`<option value="${esc(e.nome)} · ${esc(e.cnpj||'')}">`).join('')}</datalist>
+      <select id="nOrg"><option>Receita Federal</option><option>PGFN</option><option>SEFAZ</option><option>Prefeitura</option><option>Outro</option></select>
+      <input id="nNum" placeholder="Nº do parcelamento" style="width:170px">
+      <input id="nPar" type="number" min="1" placeholder="Parcela" style="width:95px"> de <input id="nTot" type="number" min="1" placeholder="Total" style="width:85px">
+      <input id="nVal" inputmode="decimal" placeholder="Valor (R$)" style="width:120px">
+      <input id="nVen" type="date" title="Vencimento">
+      <input id="nObs" placeholder="Observação" style="min-width:200px">
+      <button class="pilula btn" id="nSalvar">Adicionar</button>
+    </div>
+    <div class="cards" id="pCards"></div>
+    <div class="vidro tabela"><table><thead><tr><th>Empresa</th><th>Squad</th><th>Órgão</th><th>Nº</th><th>Parcela</th><th class="num">Valor</th><th>Vencimento</th><th>Guia emitida</th><th>Guia enviada</th><th>Obs.</th><th></th></tr></thead><tbody id="pCorpo"></tbody></table></div>`;
+    document.getElementById('pComp').onchange=parcCarregar; document.getElementById('pBusca').oninput=parcDesenhar;
+    document.getElementById('nSalvar').onclick=parcAdicionar;
+  }
+  parcCarregar();
+}
+async function parcCarregar(){
+  const c=document.getElementById('pComp').value+'-01';
+  const {data,error}=await sb.from('parcelamentos').select('*').eq('competencia',c).order('vencimento',{ascending:true,nullsFirst:false});
+  if(error){document.getElementById('pCorpo').innerHTML=`<tr><td colspan="11">${esc(error.message)}</td></tr>`;return;}
+  parcLinhas=data||[]; parcDesenhar();
+}
+function parcDesenhar(){
+  const t=document.getElementById('pBusca').value.toLowerCase(); const emp=id=>parcEmp.find(e=>e.id===id)||{};
+  const vis=parcLinhas.filter(r=>!t||(emp(r.empresa_id).nome||'').toLowerCase().includes(t));
+  const tot=vis.reduce((a,r)=>a+(Number(r.valor)||0),0);
+  document.getElementById('pCards').innerHTML=[['Parcelamentos',vis.length],['Total das parcelas',brl(tot)],['Guias emitidas',vis.filter(r=>r.guia_emitida).length],['Guias enviadas',vis.filter(r=>r.guia_enviada).length]].map(([a,b])=>`<div class="vidro card"><span>${a}</span><b>${b}</b></div>`).join('');
+  document.getElementById('pCorpo').innerHTML=vis.map(r=>{const e=emp(r.empresa_id);return `<tr data-id="${r.id}">
+    <td>${esc(e.nome||'')}</td><td>${esc(e.squad||'')}</td><td>${esc(r.orgao)}</td><td>${esc(r.numero||'')}</td>
+    <td>${r.parcela??'—'}${r.total_parcelas?' de '+r.total_parcelas:''}</td><td class="num">${brl(r.valor)}</td>
+    <td>${r.vencimento?r.vencimento.split('-').reverse().join('/'):'—'}</td>
+    <td><input type="checkbox" data-c="guia_emitida" ${r.guia_emitida?'checked':''}></td>
+    <td><input type="checkbox" data-c="guia_enviada" ${r.guia_enviada?'checked':''}></td>
+    <td>${esc(r.obs||'')}</td><td><button class="pilula del">Excluir</button></td></tr>`;}).join('')||'<tr><td colspan="11" class="msg">Nenhum parcelamento nesta competência.</td></tr>';
+  document.querySelectorAll('#pCorpo input[type=checkbox]').forEach(x=>x.onchange=async ev=>{const id=Number(ev.target.closest('tr').dataset.id);const {error}=await sb.from('parcelamentos').update({[ev.target.dataset.c]:ev.target.checked}).eq('id',id);if(error){alert('Não salvou: '+error.message);ev.target.checked=!ev.target.checked;}else{const r=parcLinhas.find(z=>z.id===id);r[ev.target.dataset.c]=ev.target.checked;parcDesenhar();}});
+  document.querySelectorAll('#pCorpo .del').forEach(x=>x.onclick=async ev=>{const id=Number(ev.target.closest('tr').dataset.id);if(!confirm('Excluir este parcelamento? Não dá para desfazer.'))return;const {error}=await sb.from('parcelamentos').delete().eq('id',id);if(error)alert(error.message);else parcCarregar();});
+}
+async function parcAdicionar(){
+  const txt=document.getElementById('nEmp').value.trim(); const e=parcEmp.find(x=>`${x.nome} · ${x.cnpj||''}`===txt)||parcEmp.find(x=>x.nome.toLowerCase()===txt.toLowerCase());
+  if(!e){alert('Escolha a empresa na lista.');return;}
+  const num=v=>v===''?null:Number(v.replace(/\./g,'').replace(',','.'));
+  const reg={empresa_id:e.id,competencia:document.getElementById('pComp').value+'-01',orgao:document.getElementById('nOrg').value,
+    numero:document.getElementById('nNum').value.trim()||null,parcela:num(document.getElementById('nPar').value),total_parcelas:num(document.getElementById('nTot').value),
+    valor:num(document.getElementById('nVal').value.trim()),vencimento:document.getElementById('nVen').value||null,obs:document.getElementById('nObs').value.trim()||null};
+  const {error}=await sb.from('parcelamentos').insert(reg); if(error){alert('Não salvou: '+error.message);return;}
+  ['nEmp','nNum','nPar','nTot','nVal','nVen','nObs'].forEach(id=>document.getElementById(id).value=''); parcCarregar();
+}
+
+/* ---------- RECADOS ---------- */
+let recPessoas=null, recCom=null;
+async function recContar(){
+  const {count}=await sb.from('mensagens').select('id',{count:'exact',head:true}).eq('para',meuId).eq('lida',false);
+  const b=document.getElementById('badge'); if(b){b.textContent=count||'';b.style.display=count?'inline':'none';}
+}
+async function recIniciar(){
+  const el=document.getElementById('abaRec');
+  if(!recPessoas){
+    const {data}=await sb.from('pessoas').select('id,nome,papel,so_simples,ativo').eq('ativo',true).order('nome');
+    recPessoas=(data||[]).filter(p=>p.id!==meuId&&(souController?p.so_simples:p.papel==='controller'));
+    el.innerHTML=`<div class="vidro form"><span style="color:var(--suave);font-size:13px">${souController?'Mandar recado ou cobrança para a equipe do Simples':'Conversar com a gestão'}</span>
+      <select id="rPara">${recPessoas.map(p=>`<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></div>
+      <div class="vidro"><div class="msgs" id="rMsgs"></div>
+      <div class="form" style="border-top:1px solid rgba(255,255,255,.08)"><textarea id="rTxt" rows="2" maxlength="2000" placeholder="Escreva o recado…"></textarea>
+      ${souController?'<button class="pilula btn" id="rCobrar" title="Manda como cobrança com destaque">⚠ Chamar atenção</button>':''}
+      <button class="pilula btn" id="rEnviar">Enviar</button></div></div>`;
+    document.getElementById('rPara').onchange=recCarregar;
+    document.getElementById('rEnviar').onclick=()=>recEnviar(false);
+    if(souController) document.getElementById('rCobrar').onclick=()=>recEnviar(true);
+    if(!recPessoas.length){document.getElementById('rMsgs').innerHTML='<div class="msg">Ninguém disponível para conversar.</div>';return;}
+  }
+  recCarregar();
+}
+async function recCarregar(){
+  const outro=document.getElementById('rPara').value; if(!outro)return;
+  const {data}=await sb.from('mensagens').select('id,de,para,texto,lida,criado_em').or(`and(de.eq.${meuId},para.eq.${outro}),and(de.eq.${outro},para.eq.${meuId})`).order('criado_em').limit(300);
+  const box=document.getElementById('rMsgs');
+  box.innerHTML=(data||[]).map(m=>`<div class="bolha ${m.de===meuId?'minha':''}"><small>${new Date(m.criado_em).toLocaleString('pt-BR')}</small>${esc(m.texto).replace(/\n/g,'<br>')}</div>`).join('')||'<div class="msg">Nenhum recado ainda.</div>';
+  box.scrollTop=box.scrollHeight;
+  const naoLidas=(data||[]).filter(m=>m.para===meuId&&!m.lida).map(m=>m.id);
+  if(naoLidas.length){await sb.from('mensagens').update({lida:true}).in('id',naoLidas); recContar();}
+}
+async function recEnviar(cobranca){
+  const para=document.getElementById('rPara').value, t=document.getElementById('rTxt').value.trim(); if(!para||!t)return;
+  const texto=cobranca?'⚠ ATENÇÃO: '+t:t;
+  const {error}=await sb.from('mensagens').insert({de:meuId,para,texto});
+  if(error){alert('Não enviou: '+error.message);return;}
+  if(cobranca){await sb.from('demandas').insert({titulo:t.slice(0,160),descricao:t,para,prioridade:'alta',criado_por:meuId});}
+  document.getElementById('rTxt').value=''; recCarregar();
 }
 iniciar();
 </script>
