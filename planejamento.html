@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planejamento · Alíquotas do Simples</title>
+<link rel="icon" href="icone-192.png">
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg1:#0d1b2a;--bg2:#1b263b;--vidro:rgba(255,255,255,.08);--borda:rgba(255,255,255,.16);--texto:#eef3f8;--suave:#9fb0c3;--acento:#4cc9f0;--ok:#52d39a;--alerta:#f4a261}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:radial-gradient(circle at 15% 10%,#274c77 0,transparent 45%),radial-gradient(circle at 85% 90%,#3a1c71 0,transparent 40%),linear-gradient(160deg,var(--bg1),var(--bg2))}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 24px}
+h1{margin:0;font-size:22px}
+.sub{color:var(--suave);font-size:13px;margin-top:2px}
+.vidro{background:var(--vidro);border:1px solid var(--borda);border-radius:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.pilula{border:1px solid var(--borda);background:rgba(255,255,255,.1);color:var(--texto);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;text-decoration:none}
+.pilula:hover{background:rgba(255,255,255,.18)}
+main{padding:0 24px 32px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.card{padding:14px 16px}
+.card b{display:block;font-size:22px;margin-top:4px}
+.card span{color:var(--suave);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 14px;margin-bottom:12px}
+select,input{background:rgba(0,0,0,.25);border:1px solid var(--borda);color:var(--texto);border-radius:999px;padding:8px 14px;font-size:14px}
+select option{color:#000}
+.tabela{overflow:auto;padding:4px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+th{color:var(--suave);font-weight:600;position:sticky;top:0;background:rgba(13,27,42,.92)}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td input,td select{width:90px;padding:5px 10px;border-radius:10px}
+td select{width:70px}
+.tag{border-radius:999px;padding:2px 10px;font-size:12px}
+.sim{background:rgba(82,211,154,.18);color:var(--ok)}
+.nao{background:rgba(244,162,97,.18);color:var(--alerta)}
+.msg{padding:40px;text-align:center;color:var(--suave)}
+.salvo{color:var(--ok);font-size:12px;margin-left:6px}
+.papel{font-size:12px;color:var(--acento)}
+</style>
+</head>
+<body>
+<div class="topo">
+  <div>
+    <h1>Planejamento</h1>
+    <div class="sub">Alíquotas efetivas do Simples Nacional, lançadas pela equipe do Simples <span class="papel" id="papel"></span></div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <a class="pilula" href="./" id="voltar">← Controle de correção</a><button class="pilula" id="sair">Sair</button>
+  </div>
+</div>
+<main id="app"><div class="vidro msg">Carregando…</div></main>
+
+<script>
+const sb = supabase.createClient('https://viswkiaxsajxbjowjtaq.supabase.co','sb_publishable_deHzDvG-z0-2QdrY_v-msg_EeIxKK41');
+const app = document.getElementById('app');
+const pct = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function iniciar(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ app.innerHTML='<div class="vidro msg">Entre no Controle de correção primeiro.<br><br><a class="pilula" href="./">Ir para o login</a></div>'; return; }
+  const { data:p } = await sb.from('pessoas').select('papel,planejamento,ativo').eq('id',session.user.id).maybeSingle();
+  if(!p || p.ativo===false){ app.innerHTML='<div class="vidro msg">Seu acesso ainda não foi liberado.</div>'; return; }
+  if(!(p.planejamento || p.papel==='controller')){ app.innerHTML='<div class="vidro msg">Esta área é só para o Planejamento.</div>'; return; }
+  iniciarPlanejamento();
+}
+async function iniciarPlanejamento(){
+  
+  const { data, error } = await sb.rpc('aliquotas_planejamento',{p_competencia:null});
+  if(error){ app.innerHTML=`<div class="vidro msg">${esc(error.message)}</div>`; return; }
+  const todas=data||[]; const lista=[...new Set(todas.map(r=>r.competencia))].sort().reverse();
+  if(!lista.length){ app.innerHTML='<div class="vidro msg">Ainda não há empresas do Simples.</div>'; return; }
+  app.innerHTML=`<div class="vidro filtros">
+      <select id="comp">${lista.map(c=>`<option value="${c}">${c.slice(5,7)}/${c.slice(0,4)}</option>`).join('')}</select>
+      <input id="busca" placeholder="Buscar empresa" style="min-width:240px"></div>
+    <div class="cards" id="cards"></div>
+    <div class="vidro tabela"><table><thead><tr><th>Empresa</th><th>Alíquota efetiva</th></tr></thead><tbody id="corpo"></tbody></table></div>`;
+  const pinta=()=>{ const c=document.getElementById('comp').value, t=document.getElementById('busca').value.toLowerCase();
+    const vis=todas.filter(r=>r.competencia===c&&(!t||(r.empresa||'').toLowerCase().includes(t)));
+    const com=vis.filter(r=>r.aliquota!=null); const media=com.length?com.reduce((a,r)=>a+Number(r.aliquota),0)/com.length:null;
+    document.getElementById('cards').innerHTML=[['Empresas',vis.length],['Com alíquota',`${com.length} de ${vis.length}`],['Alíquota média',pct(media)]].map(([a,b])=>`<div class="vidro card"><span>${a}</span><b>${b}</b></div>`).join('');
+    document.getElementById('corpo').innerHTML=vis.map(r=>`<tr><td>${esc(r.empresa)}</td><td>${pct(r.aliquota)}</td></tr>`).join('')||'<tr><td colspan="2" class="msg">Nada encontrado.</td></tr>'; };
+  document.getElementById('comp').onchange=pinta; document.getElementById('busca').oninput=pinta; pinta();
+}
+document.getElementById('sair').onclick=async()=>{await sb.auth.signOut();location.href='./';};
+iniciar();
+</script>
+</body>
+</html>
