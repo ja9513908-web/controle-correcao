@@ -27,16 +27,19 @@ select option{color:#000}
 .abas button[aria-selected=true]{background:var(--acento);border-color:var(--acento)}
 #busca{flex:1 1 220px;min-width:0}
 .tab{overflow:auto;max-height:calc(100vh - 235px);min-height:260px;border:1px solid var(--borda);border-radius:16px;background:var(--vidro)}
-table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
-th,td{padding:9px 9px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px}
+th,td{padding:7px 8px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
 thead th{position:sticky;top:0;background:#1c1820;z-index:2;font-weight:600}
-th:first-child,tbody td:first-child{position:sticky;left:0;background:#121014;z-index:1;max-width:300px;overflow:hidden;text-overflow:ellipsis}
-thead th:first-child{background:#1c1820;z-index:3}
+thead tr:first-child th:first-child,tbody td:first-child{position:sticky;left:0;background:#121014;z-index:1;max-width:225px;overflow:hidden;text-overflow:ellipsis}
+thead tr:first-child th:first-child{background:#1c1820;z-index:3}
+thead tr:first-child th{height:34px}thead tr:nth-child(2) th{top:34px;color:var(--suave);font-weight:500}
+.g{text-align:center;border-left:1px solid var(--borda)}.l{border-left:1px solid var(--borda)}.an{color:var(--suave)}
+small{display:block;font-size:12px;color:var(--suave)}.nm{display:block;overflow:hidden;text-overflow:ellipsis}
 .c{text-align:center}.n{text-align:right;font-variant-numeric:tabular-nums}
 .cnpj{font-variant-numeric:tabular-nums}
 .ok{color:var(--ok);font-weight:700}.pe{color:var(--pend)}
 .msg{padding:40px;text-align:center;color:var(--suave)}
-@media(max-width:640px){.topo,main{padding-left:14px;padding-right:14px}th:first-child,tbody td:first-child{max-width:170px}.tab{max-height:none}}
+@media(max-width:640px){.topo,main{padding-left:14px;padding-right:14px}thead tr:first-child th:first-child,tbody td:first-child{max-width:170px}.tab{max-height:none}}
 </style>
 </head>
 <body>
@@ -53,6 +56,10 @@ const sb=supabase.createClient('https://viswkiaxsajxbjowjtaq.supabase.co','sb_pu
 let E=[],F={},mesAtual='',prio=true;
 const brl=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 // o fechamento em aberto é sempre o do mês anterior: em dezembro mostra 11, em janeiro mostra 12
+const GUIAS=['ICMS','PROTEGE','Adicional 2%','ST','PIS','COFINS','ISS'];
+const antes=c=>{const d=new Date(+c.slice(0,4),+c.slice(5,7)-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'};
+// guia i (0 a 6): valor lançado; em PIS e COFINS, sem valor, usa a marcação de "teve guia"
+const guia=(x,m,i)=>{const v=sit(x,m,4+i);if(v!=null)return brl(v);const t=i===4?sit(x,m,11):i===5?sit(x,m,12):null;return t===true?'Com guia':t===false?'Sem guia':''};
 function fechamentoDoMes(h=new Date()){const d=new Date(h.getFullYear(),h.getMonth()-1,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'}
 async function tudo(q){let r=[],i=0;for(;;){const {data,error}=await q().range(i,i+999);if(error)throw error;r=r.concat(data);if(data.length<1000)return r;i+=1000}}
 async function iniciar(){
@@ -65,7 +72,7 @@ async function iniciar(){
     const [e,s,f]=await Promise.all([
       tudo(()=>sb.from('empresas').select('id,nome,cnpj,prioritaria,squad_id,analista_nome').eq('ativa',true).order('id')),
       tudo(()=>sb.from('squads').select('id,nome,so_controladoria').order('id')),
-      tudo(()=>sb.from('fechamentos').select('id,empresa_id,competencia,status_icms,status_pis,valor_entrada,valor_saida,saldo_credor_icms,cota_icms').order('id'))]);
+      tudo(()=>sb.from('fechamentos').select('id,empresa_id,competencia,status_icms,status_pis,valor_entrada,valor_saida,guia_icms,guia_protege,guia_add2,guia_st,guia_pis,guia_cofins,guia_iss,teve_guia_pis,teve_guia_cofins').order('id'))]);
     montar(p.nome,e,s,f);
   }catch(x){aviso('Não consegui carregar as empresas. Atualize a página para tentar de novo.')}
 }
@@ -74,30 +81,30 @@ function montar(nome,e,s,f){
   E=e.map(x=>{const q=S[x.squad_id]||{};return{id:x.id,nome:x.nome,cnpj:cnpj(x.cnpj),p:x.prioritaria,resp:/^Squad/.test(q.nome||'')?'Lucro - '+q.nome:(x.analista_nome||q.nome||'')}}).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
   mesAtual=fechamentoDoMes();
   const meses=[...new Set([mesAtual,...f.map(x=>x.competencia)])].sort().reverse();
-  F={};f.forEach(x=>F[x.empresa_id+x.competencia]=[x.status_icms==='aprovada',x.status_pis==='aprovada',x.valor_entrada,x.valor_saida,x.saldo_credor_icms,x.cota_icms]);
+  F={};f.forEach(x=>F[x.empresa_id+x.competencia]=[x.status_icms==='aprovada',x.status_pis==='aprovada',x.valor_entrada,x.valor_saida,x.guia_icms,x.guia_protege,x.guia_add2,x.guia_st,x.guia_pis,x.guia_cofins,x.guia_iss,x.teve_guia_pis,x.teve_guia_cofins]);
   $('#ola').textContent='Bem-vindo(a), '+nome;
   app.innerHTML=`<div class="linha abas" role="tablist"><button role="tab" id="aP">Prioritárias (${E.filter(x=>x.p).length})</button><button role="tab" id="aD">Demais (${E.filter(x=>!x.p).length})</button></div>
   <div class="linha"><select id="mes" aria-label="Mês do fechamento">${meses.map(m=>`<option value="${m}">${mes(m)}</option>`).join('')}</select><input id="busca" placeholder="Buscar empresa ou CNPJ" aria-label="Buscar empresa ou CNPJ">
   <select id="resp" aria-label="Responsável"><option value="">Todos os responsáveis</option>${[...new Set(E.map(x=>x.resp))].filter(Boolean).sort().map(r=>`<option>${esc(r)}</option>`).join('')}</select>
   <select id="sit" aria-label="Situação"><option value="">Todas</option><option value="0">ICMS pendente</option><option value="1">PIS/COFINS pendente</option></select>
   <button id="xls">Baixar Excel</button></div>
-  <div class="tab"><table><thead><tr><th>Razão social</th><th>CNPJ</th><th>Responsável</th><th class="c" id="hI"></th><th class="c" id="hP"></th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo credor</th><th class="n">Cota</th></tr></thead><tbody id="corpo"></tbody></table></div>`;
+  <div class="tab"><table><thead><tr><th rowspan="2">Empresa</th><th rowspan="2">Responsável</th><th colspan="2" class="g" id="hS"></th><th colspan="2" class="g">Entradas</th><th colspan="2" class="g">Saídas</th><th colspan="7" class="g" id="hG"></th></tr><tr><th class="c l">ICMS</th><th class="c">PIS/COFINS</th><th class="n l ha"></th><th class="n hu"></th><th class="n l ha"></th><th class="n hu"></th>${GUIAS.map((g,i)=>`<th class="n${i?'':' l'}">${g}</th>`).join('')}</tr></thead><tbody id="corpo"></tbody></table></div>`;
   $('#aP').onclick=()=>{prio=true;pinta()};$('#aD').onclick=()=>{prio=false;pinta()};
   $('#mes').value=mesAtual;$('#mes').onchange=()=>{mesAtual=$('#mes').value;pinta()};$('#busca').oninput=pinta;$('#resp').onchange=pinta;$('#sit').onchange=pinta;$('#xls').onclick=baixar;pinta();
 }
 const sit=(x,m,i)=>(F[x.id+m]||[])[i];
 function pinta(){
   $('#aP').setAttribute('aria-selected',prio);$('#aD').setAttribute('aria-selected',!prio);
-  const t=$('#busca').value.trim().toLowerCase(),n=so(t),r=$('#resp').value,q=$('#sit').value,u=mesAtual;$('#hI').textContent='ICMS '+mes(u);$('#hP').textContent='PIS/COFINS '+mes(u);
+  const t=$('#busca').value.trim().toLowerCase(),n=so(t),r=$('#resp').value,q=$('#sit').value,u=mesAtual,w=antes(u);$('#hS').textContent='Situação '+mes(u);$('#hG').textContent='Guias '+mes(u);document.querySelectorAll('.ha').forEach(e=>e.textContent=mes(w));document.querySelectorAll('.hu').forEach(e=>e.textContent=mes(u));
   const v=E.filter(x=>x.p===prio&&(!t||x.nome.toLowerCase().includes(t)||(n.length>2&&so(x.cnpj).includes(n)))&&(!r||x.resp===r)&&(q===''||!sit(x,u,+q)));
   const cel=(ok,c)=>`<td class="${c} ${ok?'ok':'pe'}">${ok?'OK':'Pendente'}</td>`;
-  $('#corpo').innerHTML=v.map(x=>`<tr><td title="${esc(x.nome)}">${esc(x.nome)}</td><td class="cnpj">${esc(x.cnpj)}</td><td>${esc(x.resp)}</td>${cel(sit(x,u,0),'c')+cel(sit(x,u,1),'c')+[2,3,4,5].map(i=>`<td class="n">${brl(sit(x,u,i))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="9" class="msg">Nenhuma empresa encontrada.</td></tr>`;
+  $('#corpo').innerHTML=v.map(x=>`<tr><td title="${esc(x.nome)}"><span class="nm">${esc(x.nome)}</span><small class="cnpj">${esc(x.cnpj)}</small></td><td>${esc(x.resp.replace('Lucro - ',''))}</td>${cel(sit(x,u,0),'c l')+cel(sit(x,u,1),'c')+[2,3].map(i=>`<td class="n l an">${brl(sit(x,w,i))}</td><td class="n">${brl(sit(x,u,i))}</td>`).join('')+GUIAS.map((_,i)=>{const p=guia(x,w,i);return `<td class="n${i?'':' l'}">${guia(x,u,i)||'—'}${p?`<small>${mes(w).slice(0,2)}: ${p}</small>`:''}</td>`}).join('')}</tr>`).join('')||`<tr><td colspan="15" class="msg">Nenhuma empresa encontrada.</td></tr>`;
 }
 function baixar(){
-  const wb=XLSX.utils.book_new(),cab=['RAZÃO SOCIAL - EMPRESAS','CNPJ','RESPONSÁVEL - SQUAD.','ICMS '+mes(mesAtual),'PIS/COFINS '+mes(mesAtual),'ENTRADAS','SAÍDAS','SALDO CREDOR','COTA'];
+  const A=antes(mesAtual),num=v=>v==null?'':Number(v),wb=XLSX.utils.book_new(),cab=['RAZÃO SOCIAL - EMPRESAS','CNPJ','RESPONSÁVEL - SQUAD.','ICMS '+mes(mesAtual),'PIS/COFINS '+mes(mesAtual),...['ENTRADAS','SAÍDAS'].flatMap(t=>[A,mesAtual].map(m=>t+' '+mes(m))),...[A,mesAtual].flatMap(m=>GUIAS.map(g=>'GUIA '+g.toUpperCase()+' '+mes(m)))];
   [['EMPRESAS - PRIORITARIAS',true],['EMPRESAS - DEMAIS',false]].forEach(([n,p])=>{
-    const ws=XLSX.utils.aoa_to_sheet([cab,...E.filter(x=>x.p===p).map(x=>[x.nome,x.cnpj,x.resp.toUpperCase(),...[0,1].map(i=>sit(x,mesAtual,i)?'OK':''),...[2,3,4,5].map(i=>{const v=sit(x,mesAtual,i);return v==null?'':Number(v)})])]);
-    ws['!cols']=[{wch:62},{wch:20},{wch:26},{wch:14},{wch:20},{wch:16},{wch:16},{wch:16},{wch:16}];XLSX.utils.book_append_sheet(wb,ws,n)});
+    const ws=XLSX.utils.aoa_to_sheet([cab,...E.filter(x=>x.p===p).map(x=>[x.nome,x.cnpj,x.resp.toUpperCase(),...[0,1].map(i=>sit(x,mesAtual,i)?'OK':''),...[2,3].flatMap(i=>[A,mesAtual].map(m=>num(sit(x,m,i)))),...[A,mesAtual].flatMap(m=>GUIAS.map((_,i)=>{const v=sit(x,m,4+i);return v==null?guia(x,m,i):Number(v)}))])]);
+    ws['!cols']=[{wch:62},{wch:20},{wch:26},{wch:14},{wch:20},...Array(18).fill({wch:18})];XLSX.utils.book_append_sheet(wb,ws,n)});
   XLSX.writeFile(wb,'CONTROLE_FECHAMENTO_'+mes(mesAtual).replace('/','-')+'.xlsx');
 }
 $('#sair').onclick=async()=>{await sb.auth.signOut();location.href='./'};
